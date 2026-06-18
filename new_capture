@@ -1,0 +1,147 @@
+### created with chatgpt
+#!/usr/bin/env python3
+
+import subprocess
+import csv
+import signal
+import sys
+from pathlib import Path
+from datetime import datetime
+import time
+
+############################################################
+# USER SETTINGS
+############################################################
+
+WIDTH = 2592
+HEIGHT = 1944
+
+OUTPUT_ROOT = Path.home() / "capture"
+
+############################################################
+
+running = True
+
+def stop_capture(sig, frame):
+    global running
+    running = False
+    print("\nStopping capture...")
+
+signal.signal(signal.SIGINT, stop_capture)
+
+############################################################
+# Create experiment folder
+############################################################
+
+experiment_name = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+
+experiment_dir = OUTPUT_ROOT / experiment_name
+image_dir = experiment_dir / "images"
+
+image_dir.mkdir(parents=True, exist_ok=True)
+
+############################################################
+# Settings file
+############################################################
+
+settings = experiment_dir / "settings.txt"
+
+with open(settings, "w") as f:
+    f.write("Camera: Raspberry Pi Camera V1 (OV5647)\n")
+    f.write(f"Resolution: {WIDTH} x {HEIGHT}\n")
+    f.write("Image format: PNG\n")
+    f.write(f"Started: {datetime.now()}\n")
+
+############################################################
+# CSV Log
+############################################################
+
+csv_file = open(experiment_dir / "capture_log.csv", "w", newline="")
+
+writer = csv.writer(csv_file)
+
+writer.writerow([
+    "Frame",
+    "Timestamp",
+    "Filename"
+])
+
+############################################################
+# Capture Loop
+############################################################
+
+print("--------------------------------")
+print("Starting image acquisition")
+print("Press CTRL+C to stop")
+print("--------------------------------")
+
+frame = 1
+
+start = time.time()
+
+while running:
+
+    timestamp = datetime.now()
+
+    timestamp_string = timestamp.strftime("%Y%m%d_%H%M%S_%f")
+
+    filename = f"{frame:06d}_{timestamp_string}.png"
+
+    filepath = image_dir / filename
+
+    command = [
+        "rpicam-still",
+
+        "--nopreview",
+
+        "--immediate",
+
+        "--width", str(WIDTH),
+
+        "--height", str(HEIGHT),
+
+        "--encoding", "png",
+
+        "-o", str(filepath)
+    ]
+
+    result = subprocess.run(command)
+
+    if result.returncode != 0:
+        print("Camera error.")
+        break
+
+    writer.writerow([
+        frame,
+        timestamp.isoformat(),
+        filename
+    ])
+
+    csv_file.flush()
+
+    elapsed = time.time() - start
+
+    fps = frame / elapsed
+
+    print(
+        f"Frame {frame:06d}   "
+        f"FPS {fps:.2f}",
+        end="\r",
+        flush=True
+    )
+
+    frame += 1
+
+############################################################
+# Cleanup
+############################################################
+
+csv_file.close()
+
+print()
+print("--------------------------------")
+print("Finished")
+print(f"Frames captured : {frame-1}")
+print(f"Average FPS     : {(frame-1)/(time.time()-start):.2f}")
+print(f"Saved to        : {experiment_dir}")
+print("--------------------------------")
